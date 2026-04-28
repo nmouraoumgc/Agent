@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useReducer, useCallback } from 'react';
+import React, { createContext, useContext, useReducer, useCallback, useEffect } from 'react';
 import type {
   Member, AllianceEvent, AvailabilityPoll, DesertStormTeam, AllianceDuelWeek,
   Incident, DiplomaticAlliance, RecruitmentCandidate, R4Task, ScreenshotImport,
@@ -29,6 +29,7 @@ type Action =
   | { type: 'SET_MEMBERS'; payload: Member[] }
   | { type: 'UPDATE_MEMBER'; payload: Member }
   | { type: 'ADD_MEMBER'; payload: Member }
+  | { type: 'DELETE_MEMBER'; payload: string }
   | { type: 'SET_EVENTS'; payload: AllianceEvent[] }
   | { type: 'ADD_EVENT'; payload: AllianceEvent }
   | { type: 'UPDATE_EVENT'; payload: AllianceEvent }
@@ -47,7 +48,10 @@ type Action =
   | { type: 'ADD_TASK'; payload: R4Task }
   | { type: 'SET_SCREENSHOTS'; payload: ScreenshotImport[] }
   | { type: 'SET_SETTINGS'; payload: AppSettings }
-  | { type: 'SET_REPORTS'; payload: WeeklyReport[] };
+  | { type: 'SET_REPORTS'; payload: WeeklyReport[] }
+  | { type: 'RESET_APP_DATA' };
+
+const STORAGE_KEY = 'r5-command-center-state-v1';
 
 const initialState: AppState = {
   members: sampleMembers,
@@ -64,11 +68,41 @@ const initialState: AppState = {
   reports: sampleReports,
 };
 
+function loadInitialState(): AppState {
+  if (typeof window === 'undefined') return initialState;
+
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return initialState;
+
+    const parsed = JSON.parse(raw) as Partial<AppState>;
+    return {
+      ...initialState,
+      ...parsed,
+      settings: { ...initialState.settings, ...(parsed.settings ?? {}) },
+      members: Array.isArray(parsed.members) ? parsed.members : initialState.members,
+      events: Array.isArray(parsed.events) ? parsed.events : initialState.events,
+      polls: Array.isArray(parsed.polls) ? parsed.polls : initialState.polls,
+      dsTeams: Array.isArray(parsed.dsTeams) ? parsed.dsTeams : initialState.dsTeams,
+      incidents: Array.isArray(parsed.incidents) ? parsed.incidents : initialState.incidents,
+      diplomacy: Array.isArray(parsed.diplomacy) ? parsed.diplomacy : initialState.diplomacy,
+      recruitment: Array.isArray(parsed.recruitment) ? parsed.recruitment : initialState.recruitment,
+      tasks: Array.isArray(parsed.tasks) ? parsed.tasks : initialState.tasks,
+      screenshots: Array.isArray(parsed.screenshots) ? parsed.screenshots : initialState.screenshots,
+      reports: Array.isArray(parsed.reports) ? parsed.reports : initialState.reports,
+    };
+  } catch (error) {
+    console.warn('Failed to load saved R5 Command Center data. Falling back to sample data.', error);
+    return initialState;
+  }
+}
+
 function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'SET_MEMBERS': return { ...state, members: action.payload };
     case 'UPDATE_MEMBER': return { ...state, members: state.members.map(m => m.id === action.payload.id ? action.payload : m) };
     case 'ADD_MEMBER': return { ...state, members: [...state.members, action.payload] };
+    case 'DELETE_MEMBER': return { ...state, members: state.members.filter(m => m.id !== action.payload) };
     case 'SET_EVENTS': return { ...state, events: action.payload };
     case 'ADD_EVENT': return { ...state, events: [...state.events, action.payload] };
     case 'UPDATE_EVENT': return { ...state, events: state.events.map(e => e.id === action.payload.id ? action.payload : e) };
@@ -88,6 +122,7 @@ function reducer(state: AppState, action: Action): AppState {
     case 'SET_SCREENSHOTS': return { ...state, screenshots: action.payload };
     case 'SET_SETTINGS': return { ...state, settings: action.payload };
     case 'SET_REPORTS': return { ...state, reports: action.payload };
+    case 'RESET_APP_DATA': return initialState;
     default: return state;
   }
 }
@@ -100,7 +135,16 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, initialState);
+  const [state, dispatch] = useReducer(reducer, initialState, loadInitialState);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+      console.warn('Failed to save R5 Command Center data.', error);
+    }
+  }, [state]);
+
   return <AppContext.Provider value={{ state, dispatch }}>{children}</AppContext.Provider>;
 }
 
@@ -118,7 +162,9 @@ export function useMembers() {
 export function useMemberActions() {
   const { dispatch } = useApp();
   return {
-    updateMember: useCallback((m: Member) => dispatch({ type: 'UPDATE_MEMBER', payload: m }), [dispatch]),
-    addMember: useCallback((m: Member) => dispatch({ type: 'ADD_MEMBER', payload: m }), [dispatch]),
+    setMembers: useCallback((members: Member[]) => dispatch({ type: 'SET_MEMBERS', payload: members }), [dispatch]),
+    updateMember: useCallback((member: Member) => dispatch({ type: 'UPDATE_MEMBER', payload: member }), [dispatch]),
+    addMember: useCallback((member: Member) => dispatch({ type: 'ADD_MEMBER', payload: member }), [dispatch]),
+    deleteMember: useCallback((memberId: string) => dispatch({ type: 'DELETE_MEMBER', payload: memberId }), [dispatch]),
   };
 }
