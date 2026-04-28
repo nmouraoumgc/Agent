@@ -68,9 +68,54 @@ export default function Members() {
           <p className="text-sm text-[hsl(var(--muted-foreground))]">Manage alliance roster and member profiles</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-2"><Download size={16} /> Export</Button>
-          <Button variant="outline" size="sm" className="gap-2"><Upload size={16} /> Import</Button>
-          <Button size="sm" className="gap-2 bg-blue-600 hover:bg-blue-700"><UserPlus size={16} /> Add Member</Button>
+          <Button
+  variant="outline"
+  size="sm"
+  className="gap-2"
+  onClick={() => {
+    const csv = state.members
+      .map((m) =>
+        [
+          m.inGameName,
+          m.discordName ?? "",
+          m.rank,
+          m.power,
+          m.status,
+          m.reliability,
+          m.tags.join("|"),
+        ].join(",")
+      )
+      .join("\n");
+
+    const header = "InGameName,DiscordName,Rank,Power,Status,Reliability,Tags\n";
+    const blob = new Blob([header + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "members.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }}
+>
+  <Download size={16} /> Export
+</Button>
+
+<Button
+  variant="outline"
+  size="sm"
+  className="gap-2"
+  onClick={() => alert("Import CSV is not implemented yet.")}
+>
+  <Upload size={16} /> Import
+</Button>
+
+<Button
+  size="sm"
+  className="gap-2 bg-blue-600 hover:bg-blue-700"
+  onClick={() => alert("Add Member form is not implemented yet.")}
+>
+  <UserPlus size={16} /> Add Member
+</Button>
         </div>
       </div>
 
